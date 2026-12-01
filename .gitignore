@@ -1,0 +1,10 @@
+.env
+.venv/
+output/
+__pycache__/
+*.pyc
+.idea/
+.vscode/
+# Les morceaux restent sur ton ordinateur (droits d'auteur) : jamais sur GitHub
+music/*
+!music/LISEZMOI.md
