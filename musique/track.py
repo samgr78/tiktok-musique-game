@@ -9,10 +9,11 @@ from pathlib import Path
 import numpy as np
 
 SR = 44100
-MAX_CLIP_S = 58.0          # YouTube Shorts : rester sous 1 minute (sinon blocage si revendication)
-PRE_DROP_S = 40.0          # durée de la montée en tension avant le drop
+MAX_CLIP_S = 50.0          # YouTube Shorts : rester sous 1 minute (sinon blocage si revendication)
+PRE_DROP_S = 30.0          # durée de la montée en tension avant le drop
+POST_DROP_S = 16.0         # visualiseur après le drop
 MIN_PRE_DROP_S = 20.0
-OPEN_HOLD_S = 2.2          # la musique reste « libérée » ce temps après un passage d'anneau
+OPEN_HOLD_S = 1.6          # la musique reste « libérée » ce temps après un passage d'anneau
 OPEN_RELEASE_S = 0.9       # puis redevient étouffée progressivement
 OPEN_ATTACK_S = 0.06
 AUDIO_EXT = (".mp3", ".wav", ".m4a", ".aac", ".flac", ".ogg")
@@ -93,10 +94,10 @@ def detect_drop(samples: np.ndarray, min_t=MIN_PRE_DROP_S, tail=12.0) -> float:
 
 
 def choose_clip(duration: float, drop: float, start: float | None = None) -> tuple[float, float]:
-    """Extrait [début, fin] de moins d'une minute, avec ~40 s avant le drop."""
+    """Extrait [début, fin] de moins d'une minute : ~30 s avant le drop, ~16 s après."""
     if start is None:
         start = max(0.0, drop - PRE_DROP_S)
-    end = min(duration, start + MAX_CLIP_S)
+    end = min(duration, start + MAX_CLIP_S, drop + POST_DROP_S)
     return start, end
 
 

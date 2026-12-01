@@ -1,144 +1,190 @@
-"""Simulation : une balle au centre de dizaines d'anneaux qui tournent.
+"""Physique du jeu : des balles rebondissent (gravité) dans un cercle percé d'une ouverture.
 
-Tous les anneaux tournent à la même vitesse. La position de l'ouverture de
-chaque anneau est calculée à partir d'un « calendrier » voulu : la balle
-traverse les anneaux par rafales (2 à 5 d'un coup), attend, repart… puis
-franchit d'une traite les derniers anneaux, alignés, au moment du drop.
+Autour du cercle, des centaines d'anneaux très fins. Quand une balle passe
+l'ouverture, l'anneau casse, tout le champ se resserre d'un cran et l'anneau
+suivant devient la nouvelle paroi. Le compteur au centre = anneaux restants.
 
-La physique reste réelle (pymunk) : on mesure ensuite l'instant exact où la
-cascade finale démarre et on accélère/ralentit très légèrement la lecture
-pour qu'il tombe pile sur le drop.
+Les balles ont une vraie physique (gravité, rebonds, chocs entre balles) ;
+seule la forme des anneaux (taille et décalage des ouvertures) est choisie
+pour rythmer la partie : pauses avant le drop, cascade continue juste avant.
+Le nombre d'anneaux est celui que les balles cassent jusqu'au drop : le
+compteur tombe donc à 0 exactement au moment du drop.
 """
 import math
 import random
 from dataclasses import dataclass, field
 
-import pymunk
-
-N_RINGS = 36
-FINAL_RINGS = 12            # anneaux alignés franchis d'une traite au drop
-R_MIN, R_MAX = 58.0, 470.0
-GAP_PX = 30.0               # largeur de l'ouverture (en pixels d'arc)
-RING_HALF = 1.6             # demi-épaisseur physique d'un anneau
-BALL_R = 3.6
-OMEGA = 0.75                # vitesse de rotation (rad/s), un tour ≈ 8,4 s
+R0 = 250.0             # rayon de la paroi (cercle blanc), fixe à l'écran
+SPACING = 4.0          # écart entre deux anneaux (px)
+BALL_R = 11.0
+N_BALLS = 2
 GRAVITY = 1500.0
-SIM_HZ = 240
-BOTTOM = math.pi / 2        # « en bas » dans le repère écran (y vers le bas)
-CASCADE_STEP = 0.16         # délai entre deux anneaux d'une même rafale (s)
-FINAL_STEP = 0.14           # délai entre deux anneaux de la cascade finale (s)
+SIM_HZ = 480
+OMEGA = 1.25           # rotation de tous les anneaux (rad/s)
+WALL = R0 - BALL_R     # distance max du centre d'une balle
+
+GAP_BUILD = 0.62       # ouverture pendant la montée (rad)
+GAP_FINAL = 1.15       # ouverture pendant la cascade finale
+CASCADE_S = 2.6        # durée de la cascade continue avant le drop
+RING_LOSS = 0.965      # vitesse gardée après avoir cassé un anneau (le choc freine)
+JUMP_P = 0.07          # probabilité qu'un anneau décale fortement son ouverture (= pause)
 
 
-def radius(k: int) -> float:
-    return R_MIN + (R_MAX - R_MIN) * k / (N_RINGS - 1)
+def angdiff(a, b):
+    return (a - b + math.pi) % (2 * math.pi) - math.pi
 
 
 @dataclass
-class Layout:
-    phases: list[float]           # angle de l'ouverture de chaque anneau à t = 0
-    gaps: list[float]             # largeur angulaire de chaque ouverture
-    planned: list[float]          # instants de passage prévus
+class Game:
+    drop: float
+    phi: list[float] = field(default_factory=list)     # angle de l'ouverture de chaque anneau à t=0
+    gap: list[float] = field(default_factory=list)     # largeur de l'ouverture
+    frames: list = field(default_factory=list)          # par image : [(x, y) par balle]
+    active: list[int] = field(default_factory=list)     # par image : nb d'anneaux cassés
+    escapes: list[tuple[float, int, float]] = field(default_factory=list)  # (t, balle, angle)
+
+    @property
+    def total(self) -> int:
+        return len(self.escapes)
+
+    def gap_angle(self, k: int, t: float) -> float:
+        return self.phi[k] + OMEGA * t
 
 
-@dataclass
-class Run:
-    times: list[float] = field(default_factory=list)      # instant de chaque image (temps simulé)
-    ball: list[tuple] = field(default_factory=list)       # position de la balle par image
-    passes: list[float] = field(default_factory=list)     # instant de passage de chaque anneau
-    escape: float | None = None
-    cascade: float | None = None                          # début de la cascade finale
+def _new_ring(game: Game, t: float, rng: random.Random, state: dict, theta: float | None = None):
+    prev = game.phi[-1] if game.phi else None
+    final = t >= game.drop - CASCADE_S
+    if prev is None:
+        # premier anneau : ouverture qui arrive en bas vers 1 s (les balles y tombent)
+        game.phi.append(math.pi / 2 - OMEGA * 1.0)
+        game.gap.append(GAP_BUILD)
+        return
+    if final and theta is not None:
+        # cascade : l'ouverture suivante se place sous la balle qui vient de passer
+        game.phi.append(theta - OMEGA * t + rng.gauss(0, 0.06))
+        game.gap.append(GAP_FINAL)
+        return
+    if final:
+        twist = rng.gauss(0, 0.02)
+    elif rng.random() < JUMP_P:
+        twist = rng.choice((-1, 1)) * rng.uniform(1.2, math.pi)
+        state["drift"] = rng.uniform(-0.012, 0.012)
+    else:
+        twist = state["drift"] + rng.gauss(0, 0.008)
+    game.phi.append(prev + twist)
+    game.gap.append(GAP_FINAL if final else GAP_BUILD)
 
 
-def plan(target: float, rng: random.Random) -> Layout:
-    """Calendrier de passage : rafales + attentes, cascade finale à `target` secondes."""
-    pre = N_RINGS - FINAL_RINGS
-    sizes = []
-    left = pre
-    while left > 0:
-        g = min(left, rng.randint(2, 5))
-        sizes.append(g)
-        left -= g
-    period = 2 * math.pi / OMEGA
-    cascades = sum((g - 1) * CASCADE_STEP for g in sizes)
-    stall_total = target - cascades
-    weights = [rng.uniform(0.6, 1.4) for _ in sizes]
-    waits = [w / sum(weights) * stall_total for w in weights]
-    waits = [min(period * 0.92, max(0.9, w)) for w in waits]
-    times, t = [], 0.0
-    for g, w in zip(sizes, waits):
-        t += w
-        for j in range(g):
-            times.append(t + j * CASCADE_STEP)
-        t = times[-1]
-    shift = target - (times[-1] + FINAL_STEP * 3)       # recale pour viser le drop
-    times = [x + shift * (i + 1) / len(times) for i, x in enumerate(times)]
-    start = target
-    times += [start + i * FINAL_STEP for i in range(FINAL_RINGS)]
-    phases, gaps = [], []
-    for k, tk in enumerate(times):
-        gaps.append(GAP_PX / radius(k))
-        phases.append((BOTTOM - OMEGA * tk) % (2 * math.pi))
-    return Layout(phases, gaps, times)
-
-
-def _ring_body(space, k, layout, t):
-    body = pymunk.Body(body_type=pymunk.Body.KINEMATIC)
-    body.angle = layout.phases[k] + OMEGA * t
-    body.angular_velocity = OMEGA
-    r, gap = radius(k), layout.gaps[k]
-    steps = max(24, int(r / 9))
-    arc = 2 * math.pi - gap
-    pts = [(r * math.cos(gap / 2 + arc * i / steps), r * math.sin(gap / 2 + arc * i / steps))
-           for i in range(steps + 1)]
-    segs = [pymunk.Segment(body, a, b, RING_HALF) for a, b in zip(pts, pts[1:])]
-    for s in segs:
-        s.elasticity, s.friction = 0.35, 0.25
-    space.add(body, *segs)
-    return body, segs
-
-
-def simulate(layout: Layout, seed: int, fps: int = 30, tail: float = 1.5, max_t: float = 90.0) -> Run:
-    """Simule la partie ; seuls les 3 anneaux autour de la balle sont dans le moteur physique."""
+def simulate(drop: float, seed: int, fps: int = 30) -> Game:
     rng = random.Random(seed)
-    space = pymunk.Space()
-    space.gravity = (0, GRAVITY)
-    ball = pymunk.Body(1, pymunk.moment_for_circle(1, 0, BALL_R))
-    ball.position = (rng.uniform(-8, 8), -10)
-    ball.velocity = (rng.uniform(-60, 60), 0)
-    shape = pymunk.Circle(ball, BALL_R)
-    shape.elasticity, shape.friction = 0.35, 0.3
-    space.add(ball, shape)
+    game = Game(drop)
+    state = {"drift": 0.03}
+    _new_ring(game, 0.0, rng, state)
+    _new_ring(game, 0.0, rng, state)
 
-    active = {}
-    run = Run()
-    level, t, dt = 0, 0.0, 1 / SIM_HZ
-    steps_per_frame = SIM_HZ // fps
+    e0 = GRAVITY * R0 * 1.35                     # énergie de chaque balle (conservée)
+    balls = []
+    for i in range(N_BALLS):
+        x, y = rng.uniform(-60, 60), rng.uniform(-120, -40)
+        speed = math.sqrt(max(1.0, 2 * (e0 + GRAVITY * y)))
+        a = rng.uniform(0, 2 * math.pi)
+        balls.append([x, y, speed * math.cos(a), speed * math.sin(a)])
 
-    def sync_rings():
-        for k in range(level, min(N_RINGS, level + 3)):
-            if k not in active:
-                active[k] = _ring_body(space, k, layout, t)
+    dt = 1 / SIM_HZ
+    per_frame = SIM_HZ // fps
+    n_steps = int(drop * SIM_HZ)
+    k = 0                                          # anneau qui sert de paroi
+    for step in range(n_steps + 1):
+        t = step * dt
+        if step % per_frame == 0:
+            game.frames.append([(b[0], b[1]) for b in balls])
+            game.active.append(k)
+        for b in balls:
+            b[3] += GRAVITY * dt
+            b[0] += b[2] * dt
+            b[1] += b[3] * dt
+        # chocs entre balles (élastiques)
+        for i in range(N_BALLS):
+            for j in range(i + 1, N_BALLS):
+                p, q = balls[i], balls[j]
+                dx, dy = q[0] - p[0], q[1] - p[1]
+                d = math.hypot(dx, dy)
+                if 0 < d < 2 * BALL_R:
+                    nx, ny = dx / d, dy / d
+                    rel = (q[2] - p[2]) * nx + (q[3] - p[3]) * ny
+                    if rel < 0:
+                        p[2] += rel * nx; p[3] += rel * ny
+                        q[2] -= rel * nx; q[3] -= rel * ny
+                    push = (2 * BALL_R - d) / 2
+                    p[0] -= nx * push; p[1] -= ny * push
+                    q[0] += nx * push; q[1] += ny * push
+        # paroi / ouverture
+        for bi, b in enumerate(balls):
+            d = math.hypot(b[0], b[1])
+            if d <= WALL:
+                continue
+            theta = math.atan2(b[1], b[0])
+            g = game.gap_angle(k, t)
+            margin = BALL_R / R0
+            if abs(angdiff(theta, g)) < game.gap[k] / 2 - margin:
+                if d > WALL + SPACING:
+                    # l'anneau casse : tout le champ se resserre d'un cran
+                    game.escapes.append((t, bi, theta))
+                    k += 1
+                    _new_ring(game, t, rng, state, theta)
+                    s = min(d - SPACING, WALL + SPACING) / d
+                    b[0] *= s; b[1] *= s
+                    b[2] *= RING_LOSS; b[3] *= RING_LOSS
+                continue
+            # rebond sur la paroi
+            nx, ny = b[0] / d, b[1] / d
+            vn = b[2] * nx + b[3] * ny
+            if vn > 0:
+                b[2] -= 2 * vn * nx
+                b[3] -= 2 * vn * ny
+                jitter = rng.uniform(-0.06, 0.06)          # évite les trajectoires qui se répètent
+                c, s_ = math.cos(jitter), math.sin(jitter)
+                b[2], b[3] = b[2] * c - b[3] * s_, b[2] * s_ + b[3] * c
+            b[0], b[1] = nx * WALL, ny * WALL
+            speed = math.sqrt(max(1.0, 2 * (e0 + GRAVITY * b[1])))
+            v = math.hypot(b[2], b[3]) or 1
+            b[2] *= speed / v
+            b[3] *= speed / v
+    return game
 
-    sync_rings()
-    frame = 0
-    while t < max_t:
-        for _ in range(steps_per_frame):
-            space.step(dt)
-            t += dt
-            d = math.hypot(ball.position.x, ball.position.y)
-            while level < N_RINGS and d > radius(level) + BALL_R + RING_HALF:
-                body, segs = active.pop(level)
-                space.remove(body, *segs)
-                run.passes.append(t)
-                if level == N_RINGS - FINAL_RINGS:
-                    run.cascade = t
-                level += 1
-                if level == N_RINGS:
-                    run.escape = t
-                sync_rings()
-        run.times.append(t)
-        run.ball.append((ball.position.x, ball.position.y))
-        frame += 1
-        if run.escape is not None and t > run.escape + tail:
+
+def score(game: Game, hold: float) -> tuple[float, dict]:
+    """Note une partie : son ouvert ~35-55 % du temps avant la cascade, pas de longue pause."""
+    end = game.drop - CASCADE_S
+    times = [t for t, _, _ in game.escapes if t < end]
+    if not times:
+        return 1e9, {}
+    opened, last, pauses = 0.0, None, [times[0]]
+    for t in times:
+        if last is not None:
+            pauses.append(t - last)
+            opened += min(hold, t - last)
+        last = t
+    opened += min(hold, end - last)
+    pauses.append(end - last)
+    frac = opened / end
+    info = {"rings": game.total, "open": frac, "max_pause": max(pauses), "first": times[0]}
+    s = abs(frac - 0.45) * 10 + max(0, max(pauses) - 5) * 2 + max(0, times[0] - 3)
+    s += 0 if 250 <= game.total <= 3000 else 5
+    # la cascade finale doit être bien nourrie et commencer avant la dernière seconde
+    late = sum(1 for t, _, _ in game.escapes if t >= game.drop - 1.6)
+    info["cascade"] = late
+    s += 0 if late >= 200 else 6
+    return s, info
+
+
+def best_game(drop: float, rng: random.Random, hold: float, tries: int = 80):
+    best = None
+    for _ in range(tries):
+        g = simulate(drop, rng.randrange(10 ** 9))
+        s, info = score(g, hold)
+        if best is None or s < best[0]:
+            best = (s, g, info)
+        if s < 1.0:
             break
-    return run
+    return best[1], best[2]

@@ -1,6 +1,6 @@
 # tiktok-musique-game — « Can the ball escape? »
 
-Ce projet génère des YouTube Shorts verticaux (1080×1920, moins de 60 s). Une balle part du centre de 36 anneaux qui tournent. La musique reste étouffée, puis s'ouvre quelques secondes à chaque anneau traversé. Au moment du drop, la balle traverse les 12 derniers anneaux d'un seul coup et la musique repart à plein volume.
+Ce projet génère des YouTube Shorts verticaux (1080×1920, environ 45 s). Deux balles rebondissent (vraie physique : gravité, rebonds, chocs) dans un cercle entouré de centaines d'anneaux fins. Chaque fois qu'une balle passe l'ouverture, l'anneau casse, le compteur central baisse et la musique, étouffée, s'ouvre quelques secondes. Juste avant le drop, les anneaux cassent en cascade, le compteur tombe à 0 pile au drop et un visualiseur prend le relais.
 
 ## Installation (Mac)
 

@@ -1,34 +1,32 @@
-"""Ambiances de couleurs : fond sombre + dégradé arc-en-ciel néon pour les anneaux."""
-import colorsys
+"""Ambiances de couleurs : deux teintes qui se mélangent dans le champ d'anneaux."""
 import random
 from dataclasses import dataclass
 
 RGB = tuple[int, int, int]
 
+# (couleur A, couleur B) du champ d'anneaux
 THEMES = [
-    ((6, 6, 18), (22, 10, 44), (130, 100, 255)),
-    ((4, 12, 26), (6, 34, 60), (0, 200, 255)),
-    ((14, 4, 18), (48, 8, 40), (255, 70, 180)),
-    ((4, 18, 18), (6, 46, 42), (0, 255, 190)),
-    ((8, 8, 10), (26, 26, 34), (230, 230, 255)),
+    ((236, 84, 128), (245, 178, 64)),     # rose / orange
+    ((120, 90, 255), (60, 210, 255)),     # violet / cyan
+    ((40, 230, 160), (220, 250, 90)),     # menthe / citron
+    ((255, 70, 70), (255, 200, 80)),      # rouge / or
+    ((70, 120, 255), (240, 90, 220)),     # bleu / magenta
+    ((255, 120, 60), (255, 60, 140)),     # corail / framboise
 ]
+
+BALL_COLORS = [(80, 255, 140), (255, 230, 60), (90, 160, 255), (255, 90, 200), (255, 140, 50), (180, 110, 255)]
 
 
 @dataclass
 class Palette:
-    bg_top: RGB
-    bg_bottom: RGB
-    neon: RGB
-    hue_start: float          # teinte du premier anneau
-    hue_span: float           # étendue du dégradé (1.0 = arc-en-ciel complet)
-    ball: RGB = (255, 255, 255)
-
-    def ring(self, k: int, n: int) -> RGB:
-        h = (self.hue_start + self.hue_span * k / max(1, n - 1)) % 1.0
-        r, g, b = colorsys.hls_to_rgb(h, 0.58, 1.0)
-        return int(r * 255), int(g * 255), int(b * 255)
+    a: RGB
+    b: RGB
+    balls: list[RGB]
+    inner: RGB = (14, 12, 20)
 
 
-def random_palette(rng: random.Random) -> Palette:
-    top, bottom, neon = rng.choice(THEMES)
-    return Palette(top, bottom, neon, rng.random(), rng.choice([0.35, 0.6, 1.0]))
+def random_palette(rng: random.Random, n_balls: int = 2) -> Palette:
+    a, b = rng.choice(THEMES)
+    if rng.random() < 0.5:
+        a, b = b, a
+    return Palette(a, b, rng.sample(BALL_COLORS, n_balls))
