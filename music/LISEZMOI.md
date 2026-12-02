@@ -1,14 +1,47 @@
-# Dossier des morceaux
+# Dossier des morceaux et de leurs timecodes
 
-Dépose ici tes morceaux (mp3, wav, m4a, flac, ogg). Ils ne sont jamais envoyés sur GitHub.
+Dépose ici tes morceaux (mp3, wav, m4a, flac, ogg), nommés `Artiste - Titre.mp3`.
+Ils ne sont jamais envoyés sur GitHub.
 
-Nom conseillé : `Artiste - Titre.mp3` (le titre et l'artiste sont repris dans la vidéo et sur YouTube).
+Chaque morceau a besoin de **timecodes** :
+- l'extrait à utiliser (`start` → `end`, 59 s maximum) ;
+- les passages où la musique est **normale** (`normal`). Pendant ces passages, la balle casse les anneaux. Le reste du temps, la musique est étouffée et la balle rebondit dans le cercle.
 
-Pour corriger un morceau, ajoute un fichier `.json` du même nom :
+Les temps se comptent dans le morceau complet, comme dans ton lecteur. On peut les écrire en secondes (`62.5`) ou en minutes (`"1:02.5"`).
+
+## Option 1 : un fichier par morceau
+
+`music/Artiste - Titre.json`, à côté de `music/Artiste - Titre.mp3` :
 
 ```json
-{"title": "Titre", "artist": "Artiste", "drop": 61.5, "start": 20}
+{
+  "start": "1:00",
+  "end": "1:47",
+  "normal": [
+    ["1:01", "1:06"],
+    ["1:09", "1:13"],
+    ["1:17", "1:23"],
+    ["1:25", "1:30"]
+  ]
+}
 ```
 
-- `drop` : instant du drop en secondes dans le morceau complet (sinon détection automatique)
-- `start` : début de l'extrait (sinon 40 s avant le drop)
+## Option 2 : un seul fichier pour tous les morceaux
+
+`music/timecodes.json` :
+
+```json
+{
+  "Artiste - Titre.mp3": {"start": "1:00", "end": "1:47", "normal": [["1:01", "1:06"], ["1:09", "1:13"]]},
+  "Autre Artiste - Autre Titre.mp3": {"start": 45, "end": 92, "normal": [[46, 52], [54.5, 60]]}
+}
+```
+
+Si les deux existent, le fichier du morceau est prioritaire.
+
+## Bon à savoir
+
+- Si `start` ou `end` manque, l'extrait commence 2 s avant le premier passage normal et finit 1 s après le dernier.
+- Pour la formule de la vidéo d'exemple : des passages normaux de 4 à 8 s, séparés par des pauses étouffées de 1,5 à 3 s.
+- Tu peux aussi corriger le titre ou l'artiste affichés sur YouTube : `"title": "...", "artist": "..."`.
+- `python main.py --list` vérifie tous les fichiers de timecodes sans générer de vidéo.

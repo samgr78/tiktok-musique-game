@@ -1,6 +1,12 @@
 # tiktok-musique-game — « Can the ball escape? »
 
-Ce projet génère des YouTube Shorts verticaux (1080×1920, environ 45 s). Deux balles rebondissent (vraie physique : gravité, rebonds, chocs) dans un cercle entouré de centaines d'anneaux fins. Chaque fois qu'une balle passe l'ouverture, l'anneau casse, le compteur central baisse et la musique, étouffée, s'ouvre quelques secondes. Juste avant le drop, les anneaux cassent en cascade, le compteur tombe à 0 pile au drop et un visualiseur prend le relais.
+Ce projet génère des YouTube Shorts verticaux (1080×1920, moins de 60 s) **scriptés sur la musique**. Une balle rebondit dans un cercle entouré de milliers d'anneaux fins, sur un décor spatial généré (ciel, nébuleuse, lune, planète).
+
+- Pendant les passages que tu indiques comme « normaux », la musique joue normalement et la balle casse les anneaux en continu. Les ouvertures forment des bras en spirale et un halo s'allume autour du cercle.
+- Le reste du temps, la musique est étouffée et la balle rebondit à l'intérieur (vraie physique). Le premier anneau casse pile au timecode suivant.
+- Le compteur au centre affiche les anneaux restants et tombe à 0 à la fin du dernier passage normal.
+
+Les timecodes se mettent dans un fichier JSON, un par morceau ou un pour tous : voir `music/LISEZMOI.md`.
 
 ## Installation (Mac)
 
@@ -18,7 +24,7 @@ cp .env.example .env
 python main.py --demo
 python main.py --list
 python main.py
-python main.py --song "music/Artiste - Titre.mp3" --drop 61.5
+python main.py --song "music/Artiste - Titre.mp3"
 python main.py --publish --dry-run
 python main.py --publish
 ```
@@ -26,9 +32,9 @@ python main.py --publish
 | Commande | Effet |
 |---|---|
 | `--demo` | vidéo test avec un morceau synthétique, sans fichier audio |
-| `--list` | morceaux trouvés et drop détecté |
-| *(aucune option)* | une vidéo par nouveau morceau de `music/` |
-| `--song` / `--drop` | un seul morceau, avec le drop indiqué à la main |
+| `--list` | morceaux trouvés et vérification de leurs timecodes |
+| *(aucune option)* | une vidéo par nouveau morceau de `music/` qui a des timecodes |
+| `--song` | un seul morceau |
 | `--force` | régénère les vidéos déjà faites |
 | `--publish` | programme les vidéos non publiées sur YouTube, une par jour à `PUBLISH_TIME` |
 
@@ -44,8 +50,9 @@ Les vidéos font moins de 60 s et créditent l'artiste dans le titre et la descr
 
 ## Organisation des fichiers
 
-- `musique/track.py` : chargement, détection du drop, extrait, son étouffé ou ouvert, mixage
-- `musique/rings.py` : planification des ouvertures et physique de la balle (pymunk)
-- `musique/render.py` : rendu néon, interface, visualiseur, assemblage vidéo et audio
+- `musique/track.py` : morceaux, lecture des timecodes JSON, extrait, son étouffé ou normal, mixage
+- `musique/rings.py` : partie scriptée (rebonds physiques pendant les pauses, cassage des anneaux pendant les passages normaux)
+- `musique/background.py` : décor spatial généré (4 ambiances)
+- `musique/render.py` : rendu des anneaux, du halo, de la balle et du compteur, assemblage vidéo et audio
 - `musique/captions.py` : titre, description et tags YouTube en anglais
 - `musique/publish.py` : file de publication YouTube via Zernio
