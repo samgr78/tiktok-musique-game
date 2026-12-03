@@ -41,7 +41,8 @@ Si les deux existent, le fichier du morceau est prioritaire.
 
 ## Bon à savoir
 
-- Si `start` ou `end` manque, l'extrait commence 2 s avant le premier passage normal et finit 1 s après le dernier.
+- Fin de vidéo : quand le dernier passage normal se termine, il ne reste plus d'anneaux. La musique continue alors sans interruption jusqu'à `end`, avec un visualiseur qui bat au rythme de la musique (barres autour du cercle et onde dans le disque).
+- Si `start` manque, l'extrait commence 2 s avant le premier passage normal. Si `end` manque, il finit 12 s après le dernier passage normal (visualiseur), sans dépasser 59 s.
 - Pour la formule de la vidéo d'exemple : des passages normaux de 4 à 8 s, séparés par des pauses étouffées de 1,5 à 3 s.
 - Tu peux aussi corriger le titre ou l'artiste affichés sur YouTube : `"title": "...", "artist": "..."`.
 - `python main.py --list` vérifie tous les fichiers de timecodes sans générer de vidéo.

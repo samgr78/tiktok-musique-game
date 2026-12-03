@@ -4,7 +4,7 @@ Ce projet génère des YouTube Shorts verticaux (1080×1920, moins de 60 s) **sc
 
 - Pendant les passages que tu indiques comme « normaux », la musique joue normalement et la balle casse les anneaux en continu. Les ouvertures forment des bras en spirale et un halo s'allume autour du cercle.
 - Le reste du temps, la musique est étouffée et la balle rebondit à l'intérieur (vraie physique). Le premier anneau casse pile au timecode suivant.
-- Le compteur au centre affiche les anneaux restants et tombe à 0 à la fin du dernier passage normal.
+- Le compteur au centre affiche les anneaux restants et tombe à 0 à la fin du dernier passage normal. La musique continue ensuite sans interruption avec un visualiseur (barres en couronne et onde) jusqu'à la fin de l'extrait.
 
 Les timecodes se mettent dans un fichier JSON, un par morceau ou un pour tous : voir `music/LISEZMOI.md`.
 
