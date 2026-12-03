@@ -21,6 +21,7 @@ import numpy as np
 
 SR = 44100
 MAX_CLIP_S = 59.0          # YouTube Shorts : rester sous 1 minute (sinon blocage si revendication)
+OUTRO_S = 12.0             # fin par défaut : visualiseur pendant 12 s après le dernier anneau
 FADE_S = 0.12              # fondu entre son étouffé et son normal
 AUDIO_EXT = (".mp3", ".wav", ".m4a", ".aac", ".flac", ".ogg")
 GENERAL_FILE = "timecodes.json"
@@ -92,7 +93,7 @@ def clip_script(song: Song, duration: float) -> tuple[float, float, list[tuple[f
     if not song.normal:
         raise ValueError("pas de timecodes 'normal' : ajoute-les dans le JSON du morceau")
     start = song.start if song.start is not None else max(0.0, song.normal[0][0] - 2.0)
-    end = song.end if song.end is not None else min(duration, song.normal[-1][1] + 1.0)
+    end = song.end if song.end is not None else min(duration, song.normal[-1][1] + OUTRO_S, start + MAX_CLIP_S)
     end = min(end, duration)
     if end - start > MAX_CLIP_S:
         print(f"  ! extrait de {end - start:.1f} s : coupé à {MAX_CLIP_S:.0f} s (limite YouTube Shorts)")

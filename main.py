@@ -39,8 +39,8 @@ def save_queue(out: Path, queue: list[dict]):
     (out / "queue.json").write_text(json.dumps(queue, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
-DEMO_CLIP = (17.0, 63.0)
-DEMO_NORMAL = [(1.0, 6.0), (8.5, 13.0), (15.5, 21.0), (23.0, 26.5), (27.0, 33.0), (35.0, 40.0), (41.5, 45.5)]
+DEMO_CLIP = (17.0, 69.0)
+DEMO_NORMAL = [(1.0, 6.0), (8.5, 13.0), (15.5, 21.0), (23.0, 26.5), (27.0, 33.0), (35.0, 40.0)]
 
 
 def demo_input():

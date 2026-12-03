@@ -10,7 +10,7 @@ from pathlib import Path
 import numpy as np
 import pygame
 
-from . import fx, rings as R
+from . import finale, fx, rings as R
 from .background import make_background, random_theme
 from .track import SR, clip_script, load, mix, muffle_filters, mux, script_envelope, write_wav
 from .video import FPS, HEIGHT, WIDTH, VideoWriter, draw_text
@@ -57,10 +57,26 @@ class Scene:
         self.glow_col = np.array(theme.glow, np.float32)
         self.gold = np.array((255, 205, 120), np.float32)
         self.white = np.array((235, 232, 255), np.float32)
+        self.disc_col = np.array((12, 12, 18), np.float32)
 
     def _closed(self, g, half, r):
         d = np.abs((self.th - g + np.pi) % (2 * np.pi) - np.pi)
         return np.clip((d - half) * r / 1.5 + 0.5, 0, 1)
+
+    def render_final(self, since: float, base: np.ndarray | None) -> np.ndarray:
+        """Fin : fond noir étoilé, disque sombre, cercle blanc qui s'agrandit."""
+        rv = finale.radius(since, R.R0)
+        img = self.stars * 0.9
+        disc = (self.r < rv)[..., None]
+        img = np.where(disc, self.stars * 0.6 + self.disc_col, img)
+        img = img + (np.clip(4.5 - np.abs(self.r - rv), 0, 1) * 255)[..., None]
+        halo = np.exp(-np.maximum(rv - self.r, 0) / 18) * (self.r < rv) * 0.18
+        img = img + (halo * 255)[..., None]
+        k = finale.ease(since)
+        if base is not None and k < 1:
+            img = base.astype(np.float32) * (1 - k) + img * k
+        flash = max(0.0, 1 - since / 0.45) * 150
+        return np.clip(img + flash, 0, 255).astype(np.uint8)
 
     def render(self, t: float, a: int, frac: float, glow: float) -> np.ndarray:
         img = np.where(self.inner, self.inner_bg, self.bg)
@@ -97,7 +113,10 @@ def make_video(song, out_path: Path, rng: random.Random, demo=None, log=print) -
     log(f"  {len(segments)} passages normaux, {game.total} anneaux, "
         f"décalage max balle/musique {max(map(abs, late), default=0):.2f} s")
 
-    env = script_envelope(len(normal), segments)
+    # après le dernier anneau, la musique continue normalement jusqu'à la fin
+    t_final = game.carving[-1][1] if game.carving else length
+    env_segs = segments[:-1] + [(segments[-1][0], length + 1)]
+    env = script_envelope(len(normal), env_segs)
     audio = mix(normal, muffled, env)
 
     n_frames = int(length * FPS)
@@ -113,6 +132,11 @@ def make_video(song, out_path: Path, rng: random.Random, demo=None, log=print) -
         glow[f] = glow[f - 1] + (target[f] - glow[f - 1]) * k
     glow = glow * (0.75 + 0.35 * rms)
 
+    final_f = int(t_final * FPS)
+    levels = finale.spectrum(mono, n_frames, min(final_f, n_frames))
+    if length - t_final > 0.5:
+        log(f"  visualiseur de fin : {length - t_final:.1f} s")
+
     theme = random_theme(rng)
     scene = Scene(game, theme, rng.randrange(10 ** 6))
     gl = fx.GlowLayer()
@@ -125,13 +149,24 @@ def make_video(song, out_path: Path, rng: random.Random, demo=None, log=print) -
             frac = 0.0
             if 0 < a < game.total and any(s <= t < e for s, e in game.carving):
                 frac = min(1.0, (t - game.escapes[a - 1]) * R.RATE)
-            arr = scene.render(t, a, frac, float(glow[f]))
+            since = t - t_final
+            if since >= 0:
+                base = scene.render(t, a, 0.0, float(glow[f])) if since < finale.GROW_S else None
+                arr = scene.render_final(since, base)
+            else:
+                arr = scene.render(t, a, frac, float(glow[f]))
             surf = pygame.image.frombuffer(arr.tobytes(), (WIDTH, HEIGHT), "RGB").copy()
             gl.clear()
-            _ball(surf, gl, game, t, theme.ball)
+            if since < 0.15:
+                _ball(surf, gl, game, t, theme.ball)
+            if since >= 0:
+                finale.draw(surf, gl, (CX, CY), since, levels[f], mono, t, R.R0, *theme.bars)
             gl.apply(surf)
-            left = max(0, game.total - a)
-            draw_text(surf, str(left), 104, WHITE, (CX, CY), outline=(20, 12, 40), outline_px=2)
+            if since < 0.6:
+                alpha = 1.0 if since < 0 else 1 - since / 0.6
+                left = max(0, game.total - a)
+                draw_text(surf, str(left), 104, fx.scale(WHITE, alpha), (CX, CY),
+                          outline=(20, 12, 40), outline_px=2)
             writer.write(surf)
     finally:
         writer.close()
