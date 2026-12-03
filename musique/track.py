@@ -46,6 +46,7 @@ class Song:
     start: float | None = None                 # début de l'extrait (temps du morceau)
     end: float | None = None                   # fin de l'extrait
     normal: list[tuple[float, float]] = field(default_factory=list)   # passages en son normal
+    drop: float | None = None                  # fin des anneaux (son normal ensuite jusqu'à la fin)
 
     @property
     def key(self) -> str:
@@ -84,16 +85,18 @@ def find_songs(folder: Path) -> list[Song]:
             f, meta.get("title", title.strip()), meta.get("artist", artist.strip()),
             parse_time(meta["start"]) if "start" in meta else None,
             parse_time(meta["end"]) if "end" in meta else None,
-            normal))
+            normal,
+            parse_time(meta["drop"]) if "drop" in meta else None))
     return songs
 
 
-def clip_script(song: Song, duration: float) -> tuple[float, float, list[tuple[float, float]]]:
-    """Extrait [début, fin] et passages normaux exprimés en temps de l'extrait."""
+def clip_script(song: Song, duration: float):
+    """Extrait [début, fin], passages normaux et drop, exprimés en temps de l'extrait."""
     if not song.normal:
         raise ValueError("pas de timecodes 'normal' : ajoute-les dans le JSON du morceau")
     start = song.start if song.start is not None else max(0.0, song.normal[0][0] - 2.0)
-    end = song.end if song.end is not None else min(duration, song.normal[-1][1] + OUTRO_S, start + MAX_CLIP_S)
+    last = song.drop if song.drop is not None else song.normal[-1][1]
+    end = song.end if song.end is not None else min(duration, last + OUTRO_S, start + MAX_CLIP_S)
     end = min(end, duration)
     if end - start > MAX_CLIP_S:
         print(f"  ! extrait de {end - start:.1f} s : coupé à {MAX_CLIP_S:.0f} s (limite YouTube Shorts)")
@@ -105,7 +108,13 @@ def clip_script(song: Song, duration: float) -> tuple[float, float, list[tuple[f
             segs.append((a, b))
     if not segs:
         raise ValueError("aucun passage 'normal' dans l'extrait [start, end]")
-    return start, end, segs
+    drop = None
+    if song.drop is not None:
+        drop = song.drop - start
+        if not 3.0 <= drop <= end - start:
+            raise ValueError(f"drop ({song.drop:.1f} s) en dehors de l'extrait [start, end]")
+        segs = [(a, min(b, drop)) for a, b in segs if a < drop - 0.2]
+    return start, end, segs, drop
 
 
 def load(path: Path, filters: str | None = None) -> np.ndarray:

@@ -39,8 +39,9 @@ def save_queue(out: Path, queue: list[dict]):
     (out / "queue.json").write_text(json.dumps(queue, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
-DEMO_CLIP = (17.0, 69.0)
-DEMO_NORMAL = [(1.0, 6.0), (8.5, 13.0), (15.5, 21.0), (23.0, 26.5), (27.0, 33.0), (35.0, 40.0)]
+DEMO_CLIP = (14.0, 62.0)
+DEMO_NORMAL = [(1.0, 6.0), (8.5, 13.0), (15.5, 21.0), (23.0, 26.5)]
+DEMO_DROP = 30.0          # drop du morceau de démo (44 s) en temps de l'extrait
 
 
 def demo_input():
@@ -48,7 +49,7 @@ def demo_input():
     from musique.track import SR
     samples = demo_track.render()
     a, b = (int(x * SR) for x in DEMO_CLIP)
-    return samples[a:b], DEMO_NORMAL
+    return samples[a:b], DEMO_NORMAL, DEMO_DROP
 
 
 def generate(song: Song | None, out: Path, queue: list[dict], demo=False):
@@ -109,13 +110,15 @@ def main():
                     print(f"  ✗ {name} : pas de timecodes (voir music/LISEZMOI.md)")
                     continue
                 try:
-                    start, end, segs = clip_script(s, len(load(s.path)) / 44100)
+                    start, end, segs, drop = clip_script(s, len(load(s.path)) / 44100)
                 except ValueError as exc:
                     print(f"  ✗ {name} : {exc}")
                     continue
                 normal = sum(b - a for a, b in segs)
+                fin = (f", drop à {start + drop:.1f} s puis {end - start - drop:.0f} s de visualiseur"
+                       if drop is not None else "")
                 print(f"  ✓ {name} : extrait {start:.1f} → {end:.1f} s ({end - start:.0f} s), "
-                      f"{len(segs)} passages normaux ({normal:.0f} s de son normal)")
+                      f"{len(segs)} passages normaux ({normal:.0f} s de son normal){fin}")
             return
         if not songs:
             print(f"Aucun morceau dans {music}/ (formats : mp3, wav, m4a, flac, ogg). "

@@ -23,15 +23,15 @@ TRAIL_S = 0.14
 def prepare(song, demo=None):
     """Charge l'extrait (normal + étouffé) et les passages normaux en temps de l'extrait."""
     if demo is not None:
-        samples, segments = demo
+        samples, segments, drop = demo
         tmp = Path("/tmp/_demo_song.wav") if Path("/tmp").exists() else Path("_demo_song.wav")
         write_wav(samples, str(tmp))
-        return samples, load(tmp, muffle_filters()), segments, len(samples) / SR
+        return samples, load(tmp, muffle_filters()), segments, drop, len(samples) / SR
     normal = load(song.path)
     muffled = load(song.path, muffle_filters())
-    start, end, segments = clip_script(song, len(normal) / SR)
+    start, end, segments, drop = clip_script(song, len(normal) / SR)
     a, b = int(start * SR), int(end * SR)
-    return normal[a:b], muffled[a:b], segments, (b - a) / SR
+    return normal[a:b], muffled[a:b], segments, drop, (b - a) / SR
 
 
 class Scene:
@@ -106,16 +106,21 @@ class Scene:
 
 
 def make_video(song, out_path: Path, rng: random.Random, demo=None, log=print) -> dict:
-    normal, muffled, segments, length = prepare(song, demo)
-    game = R.build_game(segments, length, random.Random(rng.random()))
+    normal, muffled, segments, drop, length = prepare(song, demo)
+    game = R.build_game(segments, length, random.Random(rng.random()), drop)
     late = [next(e for e in game.escapes if e >= a - 0.1) - a for a, _ in segments
             if any(e >= a - 0.1 for e in game.escapes)]
-    log(f"  {len(segments)} passages normaux, {game.total} anneaux, "
+    log(f"  {len(segments)} passages normaux, {game.total} anneaux"
+        + (f", drop à {drop:.1f} s de l'extrait" if drop is not None else "") + ", "
         f"décalage max balle/musique {max(map(abs, late), default=0):.2f} s")
 
     # après le dernier anneau, la musique continue normalement jusqu'à la fin
-    t_final = game.carving[-1][1] if game.carving else length
-    env_segs = segments[:-1] + [(segments[-1][0], length + 1)]
+    if drop is not None:
+        t_final = drop
+        env_segs = segments + [(drop, length + 1)]
+    else:
+        t_final = game.carving[-1][1] if game.carving else length
+        env_segs = segments[:-1] + [(segments[-1][0], length + 1)]
     env = script_envelope(len(normal), env_segs)
     audio = mix(normal, muffled, env)
 
@@ -147,8 +152,9 @@ def make_video(song, out_path: Path, rng: random.Random, demo=None, log=print) -
             t = f / FPS
             a = game.broken_at(t)
             frac = 0.0
-            if 0 < a < game.total and any(s <= t < e for s, e in game.carving):
-                frac = min(1.0, (t - game.escapes[a - 1]) * R.RATE)
+            rate = next((r for s, e, r in game.carving if s <= t < e), None)
+            if 0 < a < game.total and rate:
+                frac = min(1.0, (t - game.escapes[a - 1]) * rate)
             since = t - t_final
             if since >= 0:
                 base = scene.render(t, a, 0.0, float(glow[f])) if since < finale.GROW_S else None
@@ -177,6 +183,7 @@ def make_video(song, out_path: Path, rng: random.Random, demo=None, log=print) -
     silent.unlink()
     wav.unlink()
     return {"rings": game.total, "length": round(length, 2), "segments": [list(s) for s in segments],
+            "drop": drop,
             "theme": theme.name}
 
 
