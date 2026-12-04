@@ -26,6 +26,28 @@ Les temps se comptent dans le morceau complet, comme dans ton lecteur. On peut l
 }
 ```
 
+## Indiquer le drop (fin des anneaux)
+
+Ajoute `"drop"` pour que le compteur tombe à 0 pile à ce moment :
+
+```json
+{
+  "start": "0:36",
+  "end": "1:35",
+  "drop": "1:15",
+  "normal": [
+    ["0:36", "0:43"],
+    ["0:51", "1:03"]
+  ]
+}
+```
+
+- Entre le dernier passage normal et le drop, le son reste étouffé et la balle rebondit. Ça fait monter la tension.
+- Environ 1,3 s avant le drop, la balle casse tous les anneaux restants en une cascade très rapide.
+- Au drop, la musique repasse en son normal sans interruption jusqu'à `end`, avec le visualiseur.
+- Sans `end`, la vidéo continue 12 s après le drop (59 s au total maximum).
+- Sans `drop`, les anneaux se terminent à la fin du dernier passage normal.
+
 ## Option 2 : un seul fichier pour tous les morceaux
 
 `music/timecodes.json` :

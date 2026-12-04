@@ -25,6 +25,8 @@ GRAVITY = 900.0
 SIM_HZ = 480
 OMEGA = 2.1            # rotation du champ d'anneaux (rad/s)
 RATE = 55.0            # anneaux cassés par seconde pendant un passage normal
+CASCADE_S = 1.3        # cascade finale juste avant le drop (son encore étouffé)
+CASCADE_RATE = 120.0   # anneaux cassés par seconde pendant la cascade
 GAP = 0.52             # largeur moyenne d'une ouverture (rad)
 SEARCH_TRIES = 700
 EARLY, LATE = 0.04, 0.30   # tolérance autour du timecode pour le premier anneau cassé
@@ -43,7 +45,7 @@ class Game:
     esc_angle: list[float] = field(default_factory=list)
     track_t: list[float] = field(default_factory=list)   # position de la balle à 480 Hz
     track_xy: list[tuple[float, float]] = field(default_factory=list)
-    carving: list[tuple[float, float]] = field(default_factory=list)  # périodes où la balle casse
+    carving: list[tuple[float, float, float]] = field(default_factory=list)  # (début, fin, anneaux/s)
 
     @property
     def total(self) -> int:
@@ -133,7 +135,15 @@ def _pause(game, state, tw, target, e0, rng, gap):
     return th, ah, phi, g
 
 
-def build_game(segments: list[tuple[float, float]], length: float, rng: random.Random) -> Game:
+def build_game(segments: list[tuple[float, float]], length: float, rng: random.Random,
+               drop: float | None = None) -> Game:
+    """Si `drop` est donné : les passages normaux s'arrêtent avant, puis une cascade
+    rapide casse tous les anneaux restants et le compteur tombe à 0 pile au drop."""
+    plan = [(a, b, RATE) for a, b in segments]
+    if drop is not None:
+        c0 = max(0.3, drop - CASCADE_S)
+        plan = [(a, min(b, c0 - 0.6), r) for a, b, r in plan if a < c0 - 1.0]
+        plan.append((c0, drop, CASCADE_RATE))
     game = Game(length)
     e0 = GRAVITY * R0 * 1.25
     x, y = rng.uniform(-30, 30), rng.uniform(-90, -40)
@@ -142,7 +152,7 @@ def build_game(segments: list[tuple[float, float]], length: float, rng: random.R
     state = (x, y, sp * math.cos(a), sp * math.sin(a))
     t = 0.0
     drift = 0.0
-    for a_i, b_i in segments:
+    for a_i, b_i, rate in plan:
         if b_i <= t + 0.2:
             continue
         gap = GAP * rng.uniform(0.85, 1.2)
@@ -154,7 +164,7 @@ def build_game(segments: list[tuple[float, float]], length: float, rng: random.R
         # passage normal : la balle reste dans l'ouverture et casse à rythme constant
         drift = rng.uniform(-0.9, 0.6)
         wob = rng.uniform(0, 6.28)
-        n = max(0, int((b_i - th) * RATE))
+        n = max(0, int((b_i - th) * rate))
         dt = 1 / SIM_HZ
         tt = th
         while tt < b_i:
@@ -164,13 +174,13 @@ def build_game(segments: list[tuple[float, float]], length: float, rng: random.R
             game.track_t.append(tt)
             game.track_xy.append((r * math.cos(ang), r * math.sin(ang)))
         for i in range(1, n + 1):
-            te = th + i / RATE
+            te = th + i / rate
             ang = theta + drift * (te - th) + 0.12 * math.sin((te - th) * 2.3 + wob)
             game.phi.append(ang - OMEGA * te + rng.gauss(0, 0.05))
             game.gap.append(GAP * rng.uniform(0.8, 1.25))
             game.escapes.append(te)
             game.esc_angle.append(ang)
-        game.carving.append((th, b_i))
+        game.carving.append((th, b_i, rate))
         # fin du passage : l'anneau suivant est plein à cet endroit, la balle repart vers l'intérieur
         xe, ye = game.track_xy[-1]
         d = math.hypot(xe, ye)
