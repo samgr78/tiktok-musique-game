@@ -42,6 +42,8 @@ _SYSTEM_FONTS = [
     "/System/Library/Fonts/Supplemental/Impact.ttf",
     "/usr/share/fonts/truetype/google-fonts/Poppins-Bold.ttf",
     "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",  # Linux / GitHub Actions
+    "C:/Windows/Fonts/ariblk.ttf",                            # Windows
+    "C:/Windows/Fonts/arialbd.ttf",
 ]
 
 

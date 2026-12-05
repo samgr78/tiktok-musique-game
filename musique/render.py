@@ -5,6 +5,7 @@ Les anneaux, le décor et le halo sont calculés pixel par pixel (numpy) ; la
 balle, sa traînée et le compteur sont dessinés par-dessus (pygame).
 """
 import random
+import tempfile
 from pathlib import Path
 
 import numpy as np
@@ -24,7 +25,7 @@ def prepare(song, demo=None):
     """Charge l'extrait (normal + étouffé) et les passages normaux en temps de l'extrait."""
     if demo is not None:
         samples, segments, drop = demo
-        tmp = Path("/tmp/_demo_song.wav") if Path("/tmp").exists() else Path("_demo_song.wav")
+        tmp = Path(tempfile.gettempdir()) / "_demo_song.wav"
         write_wav(samples, str(tmp))
         return samples, load(tmp, muffle_filters()), segments, drop, len(samples) / SR
     normal = load(song.path)

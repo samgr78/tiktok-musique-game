@@ -23,7 +23,7 @@ from musique.track import Song, clip_script, find_songs, load
 def load_dotenv(path=".env"):
     if not os.path.exists(path):
         return
-    for line in open(path, encoding="utf-8"):
+    for line in open(path, encoding="utf-8-sig"):
         line = line.strip()
         if line and not line.startswith("#") and "=" in line:
             k, v = line.split("=", 1)
