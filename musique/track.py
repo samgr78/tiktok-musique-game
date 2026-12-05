@@ -57,10 +57,35 @@ class Song:
         return bool(self.normal)
 
 
+class TimecodeError(ValueError):
+    pass
+
+
+def read_json(path: Path) -> dict:
+    """Lit un fichier de timecodes avec un message clair en cas d'erreur.
+    Tolère le BOM (Bloc-notes) et les guillemets typographiques “ ” (TextEdit)."""
+    try:
+        text = path.read_text(encoding="utf-8-sig")
+    except UnicodeDecodeError:
+        raise TimecodeError(f"{path.name} n'est pas un fichier texte (enregistré en RTF ou fichier caché ?)")
+    text = text.replace("\u201c", '"').replace("\u201d", '"').replace("\u00ab", '"').replace("\u00bb", '"')
+    if not text.strip():
+        raise TimecodeError(f"{path.name} est vide")
+    if text.lstrip().startswith("{\\rtf"):
+        raise TimecodeError(f"{path.name} est enregistré en texte enrichi (RTF) : "
+                            "dans TextEdit, Format > Convertir au format texte, puis réenregistre")
+    try:
+        return json.loads(text)
+    except json.JSONDecodeError as exc:
+        line = text.splitlines()[exc.lineno - 1] if exc.lineno <= len(text.splitlines()) else ""
+        raise TimecodeError(f"{path.name}, ligne {exc.lineno} : JSON invalide ({exc.msg})\n"
+                            f"      → {line.strip()}")
+
+
 def _meta_for(f: Path, general: dict) -> dict:
     side = f.with_suffix(".json")
     if side.exists():
-        return json.loads(side.read_text(encoding="utf-8"))
+        return read_json(side)
     for name in (f.name, f.stem):
         if name in general:
             return general[name]
@@ -71,12 +96,20 @@ def find_songs(folder: Path) -> list[Song]:
     general = {}
     gpath = folder / GENERAL_FILE
     if gpath.exists():
-        general = json.loads(gpath.read_text(encoding="utf-8"))
+        try:
+            general = read_json(gpath)
+        except TimecodeError as exc:
+            print(f"  ✗ {exc}")
     songs = []
     for f in sorted(folder.iterdir()):
-        if f.suffix.lower() not in AUDIO_EXT:
+        # ignore les fichiers cachés (ex. « ._Titre.mp3 » créés par macOS sur clé USB)
+        if f.name.startswith(".") or f.suffix.lower() not in AUDIO_EXT:
             continue
-        meta = _meta_for(f, general)
+        try:
+            meta = _meta_for(f, general)
+        except TimecodeError as exc:
+            print(f"  ✗ {exc}")
+            continue
         artist, _, title = f.stem.partition(" - ")
         if not title:
             artist, title = "", f.stem
